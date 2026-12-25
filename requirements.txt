@@ -1,0 +1,2 @@
+# Real-device backend (optional for UI/mock mode)
+pymobiledevice3==11.55.0

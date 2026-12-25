@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "a5-companion"
+version = "0.1.0"
+description = "Local research workflow companion for Apple A5 S5L8942 devices"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+device = ["pymobiledevice3==11.55.0"]
+
+[project.scripts]
+a5-companion = "a5companion.__main__:main"

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A5 Companion</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div>
+        <h1>A5 Companion</h1>
+        <p class="subtitle">Workflow local de recherche — iPod touch 5 / iPad mini 1 · S5L8942</p>
+      </div>
+      <div class="pills">
+        <span id="backendPill" class="pill">backend ?</span>
+        <span id="modePill" class="pill">lecture seule</span>
+      </div>
+    </header>
+
+    <section class="banner">
+      <strong>Limite importante :</strong> l’hacktivation locale ne retire pas le verrou iCloud côté serveur Apple et ne détache pas le compte Apple. Le checkm8 A5 n’est pas exécuté par cette application hôte.
+    </section>
+
+    <section class="card device-card">
+      <div class="card-head">
+        <h2>Appareil</h2>
+        <div class="actions">
+          <button id="scanBtn" class="btn">Scanner</button>
+        </div>
+      </div>
+      <div class="device-grid">
+        <div><span>Statut</span><strong id="dConnected">—</strong></div>
+        <div><span>Mode</span><strong id="dMode">—</strong></div>
+        <div><span>Modèle</span><strong id="dModel">—</strong></div>
+        <div><span>CPID</span><strong id="dCpid">—</strong></div>
+        <div><span>iOS</span><strong id="dIos">—</strong></div>
+        <div><span>Activation</span><strong id="dActivation">—</strong></div>
+        <div><span>Jailbreak</span><strong id="dJailbreak">—</strong></div>
+        <div><span>PWND</span><strong id="dPwned">—</strong></div>
+      </div>
+      <p id="deviceNote" class="muted"></p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Workflow</h2>
+        <button id="hackBtn" class="btn primary" disabled>Lancer l’hacktivation locale</button>
+      </div>
+      <div id="steps" class="steps"></div>
+    </section>
+
+    <section class="card" id="mockCard" hidden>
+      <div class="card-head">
+        <h2>Mode démo (mock)</h2>
+        <div class="mock-row">
+          <select id="mockScenario"></select>
+          <button id="mockBtn" class="btn">Appliquer</button>
+        </div>
+      </div>
+      <p class="muted">Le backend mock permet de tester l’interface et le workflow sans appareil.</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Journal</h2>
+        <span id="busyIndicator" class="muted"></span>
+      </div>
+      <pre id="logs" class="logs"></pre>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
