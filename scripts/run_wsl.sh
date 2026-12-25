@@ -140,4 +140,7 @@ fi
 
 cd "$ROOT_DIR"
 export PYTHONPATH="$ROOT_DIR${PYTHONPATH:+:$PYTHONPATH}"
+# WSL usbmuxd listens on the local Unix socket, while pymobiledevice3's
+# default auto-detection may try 127.0.0.1:27015 (remote/WSL helper).
+export USBMUXD_SOCKET_ADDRESS="${USBMUXD_SOCKET_ADDRESS:-/var/run/usbmuxd}"
 exec "$PYTHON_BIN" -m a5companion "${ARGS[@]}"

@@ -242,6 +242,22 @@ async def wait_for_activation(
         await _close_lockdown(lockdown)
 
 
+async def afc_write_chunked(afc, filename: str, data: bytes, chunk_size: int = 32768) -> None:
+    """Write a file through AFC in bounded chunks.
+
+    pymobiledevice3 11.55's set_file_contents() can submit a whole file as one
+    AFC WRITE packet because MAXIMUM_WRITE_SIZE is 1 GiB.  Over usbipd/WSL on
+    legacy iOS 9 devices this can stall for large files (the 122880-byte
+    downloads.28.sqlitedb).  Splitting into 32 KiB writes is compatible with
+    older AFC implementations.
+    """
+    handle = await afc.fopen(filename, "w")
+    try:
+        await afc.fwrite(handle, data, chunk_size=chunk_size)
+    finally:
+        await afc.fclose(handle)
+
+
 class ItunesstoredHacktivation:
     """Local hacktivation for non-jailbroken iOS 7.0-10.3.4 devices."""
 
@@ -272,9 +288,13 @@ class ItunesstoredHacktivation:
 
             if payload_db is not None:
                 await asyncio.sleep(3)
-                await afc.set_file_contents("Downloads/downloads.28.sqlitedb", payload_db)
+                self.log("Writing Downloads/downloads.28.sqlitedb via chunked AFC...")
+                await afc_write_chunked(afc, "Downloads/downloads.28.sqlitedb", payload_db)
+                self.log("Wrote Downloads/downloads.28.sqlitedb")
             if plist is not None:
-                await afc.set_file_contents("Downloads/patched.plist", plist)
+                self.log("Writing Downloads/patched.plist via AFC...")
+                await afc_write_chunked(afc, "Downloads/patched.plist", plist)
+                self.log("Wrote Downloads/patched.plist")
         try:
             await restart(lockdown)
         finally:
@@ -355,6 +375,7 @@ class ItunesstoredHacktivation:
         try:
             for attempt in range(self.attempts):
                 if plist is None:
+                    self.log("Pulling device MobileGestalt cache...")
                     lockdown, cache = await self.pull_cache(lockdown, pull_db)
                     if cache is not None:
                         try:
@@ -363,12 +384,15 @@ class ItunesstoredHacktivation:
                             self.log(f"Failed to parse pulled MobileGestalt cache: {exc}")
                             plist = None
                         if plist is not None:
+                            self.log("Cache pulled; letting device rebuild the cache...")
                             # let device rebuild the cache
                             lockdown = await self.push_payload(lockdown)
                             await asyncio.sleep(30)
 
                 if plist is not None:
+                    self.log("Writing payload files to Downloads and rebooting device...")
                     lockdown = await self.push_payload(lockdown, payload_db, plist)
+                    self.log("Device reconnected; checking ShouldHactivate...")
                     await asyncio.sleep(15)
                     for _ in range(12):
                         try:
