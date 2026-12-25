@@ -9,7 +9,8 @@ from a5companion.backends.pymobiledevice import PymobiledeviceBackend
 
 def main() -> int:
     snapshot = asyncio.run(PymobiledeviceBackend().probe())
-    print(snapshot.to_dict())
+    # Public view omits ECID/other private identifiers.
+    print(snapshot.to_public_dict())
     return 0 if snapshot.connected else 1
 
 
