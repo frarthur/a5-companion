@@ -3,31 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
   <title>A5 Companion</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
   <main class="shell">
     <header class="topbar">
-      <div>
+      <div class="brand">
         <h1>A5 Companion</h1>
-        <p class="subtitle">Workflow local de recherche — iPod touch 5 / iPad mini 1 · S5L8942</p>
+        <p class="subtitle">Workflow local de recherche — iPod touch 5 / iPad mini 1 · S5L8942 (A5)</p>
       </div>
-      <div class="pills">
+      <div class="pills" aria-label="État du backend">
         <span id="backendPill" class="pill">backend ?</span>
-        <span id="modePill" class="pill">lecture seule</span>
+        <span id="modePill" class="pill pill-readonly">lecture seule</span>
       </div>
     </header>
 
-    <section class="banner">
-      <strong>Limite importante :</strong> l’hacktivation locale ne retire pas le verrou iCloud côté serveur Apple et ne détache pas le compte Apple. Le checkm8 A5 n’est pas exécuté par cette application hôte.
+    <div id="errorBanner" class="error-banner" role="alert" hidden>
+      <div class="error-content">
+        <strong>Erreur</strong>
+        <span id="errorText"></span>
+      </div>
+      <button id="errorClose" class="icon-btn" type="button" aria-label="Fermer le message d’erreur">✕</button>
+    </div>
+
+    <section id="modeBanner" class="mode-banner readonly" aria-label="Mode d’exécution">
+      <div class="mode-title">
+        <span id="modeIcon" class="mode-icon" aria-hidden="true">🔒</span>
+        <strong id="modeBannerTitle">Mode lecture seule</strong>
+      </div>
+      <p id="modeBannerText">Chargement de l’état…</p>
+    </section>
+
+    <section class="card limits-card" aria-labelledby="limitsTitle">
+      <div class="card-head">
+        <h2 id="limitsTitle">Limites importantes</h2>
+        <span class="muted">À lire avant toute manipulation</span>
+      </div>
+      <ul class="limits-list">
+        <li><strong>Pas de suppression serveur iCloud.</strong> L’hacktivation locale ne retire pas le verrou d’activation iCloud/Apple côté serveur et ne détache pas le compte Apple.</li>
+        <li><strong>Pas de checkm8 hôte.</strong> Le checkm8 A5 n’est pas exécuté depuis WSL/Windows ; un handoff matériel Pico/RP2040 externe reste nécessaire.</li>
+        <li><strong>Écritures désactivées par défaut.</strong> Le mode lecture seule sonde l’appareil sans le modifier ; <code>--allow-write</code> est requis pour l’hacktivation locale.</li>
+        <li><strong>Appareil de recherche uniquement.</strong> Aucun appel serveur Apple, aucune collecte d’identifiants, aucune donnée sensible affichée (UDID/ECID masqués).</li>
+      </ul>
     </section>
 
     <section class="card device-card">
       <div class="card-head">
         <h2>Appareil</h2>
         <div class="actions">
-          <button id="scanBtn" class="btn">Scanner</button>
+          <button id="scanBtn" class="btn" type="button">Scanner</button>
         </div>
       </div>
       <div class="device-grid">
@@ -40,13 +66,22 @@
         <div><span>Jailbreak</span><strong id="dJailbreak">—</strong></div>
         <div><span>PWND</span><strong id="dPwned">—</strong></div>
       </div>
-      <p id="deviceNote" class="muted"></p>
+      <p id="deviceNote" class="muted device-note"></p>
     </section>
 
-    <section class="card">
+    <section class="card workflow-card">
       <div class="card-head">
-        <h2>Workflow</h2>
-        <button id="hackBtn" class="btn primary" disabled>Lancer l’hacktivation locale</button>
+        <div>
+          <h2>Workflow</h2>
+          <p id="stepSummary" class="muted step-summary">Chargement…</p>
+        </div>
+        <div class="actions workflow-actions">
+          <span id="hackGuardHint" class="guard-hint" role="status"></span>
+          <button id="hackBtn" class="btn primary" type="button" disabled>Lancer l’hacktivation locale</button>
+        </div>
+      </div>
+      <div id="progress" class="progress" role="progressbar" aria-label="Progression du workflow" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="progressFill" class="progress-fill"></div>
       </div>
       <div id="steps" class="steps"></div>
     </section>
@@ -55,19 +90,20 @@
       <div class="card-head">
         <h2>Mode démo (mock)</h2>
         <div class="mock-row">
+          <label class="sr-only" for="mockScenario">Scénario mock</label>
           <select id="mockScenario"></select>
-          <button id="mockBtn" class="btn">Appliquer</button>
+          <button id="mockBtn" class="btn" type="button">Appliquer</button>
         </div>
       </div>
-      <p class="muted">Le backend mock permet de tester l’interface et le workflow sans appareil.</p>
+      <p class="muted">Le backend mock permet de tester l’interface et le workflow sans appareil. Le scénario remplace l’état simulé de l’appareil.</p>
     </section>
 
     <section class="card">
       <div class="card-head">
         <h2>Journal</h2>
-        <span id="busyIndicator" class="muted"></span>
+        <span id="busyIndicator" class="busy-indicator" role="status" aria-live="polite"></span>
       </div>
-      <pre id="logs" class="logs"></pre>
+      <div id="logs" class="logs" role="log" aria-live="polite" aria-relevant="additions"></div>
     </section>
   </main>
   <script src="/static/app.js"></script>
