@@ -10,9 +10,11 @@ Référence validée :
 | CPID | `0x8942` (`35138` en décimal) |
 | iOS / build | `9.3.5` / `13G36` |
 | Backend | `pymobiledevice3` `11.55.0` |
-| Commit de référence | `e1b8e64` |
-| Chemin WSL du projet | `/mnt/c/dev/apple-research/a5-companion` |
+| Commit de référence | `e1b8e64` (flux validé ; extrait dans la version autonome `v1.0.0`) |
+| Chemin WSL du projet | `/mnt/c/dev/a5-companion` |
 | Interface locale | `http://127.0.0.1:8765` |
+
+> Ce parcours décrit le flux technique validé sur appareil (commit `e1b8e64`). La version `v1.0.0` (dépôt autonome `a5-companion`) guide ces mêmes étapes dans une interface en 6 étapes (`A5-Companion.bat`) avec pré-vol automatique, confirmations explicites, assistant jailbreak et installateur IPA ; les boutons et messages cités restent valables.
 
 > **Note de sécurité et d’éthique**
 >
@@ -20,7 +22,7 @@ Référence validée :
 > - L’hacktivation locale **ne retire pas le verrou d’activation iCloud/Apple côté serveur** et **ne détache pas le compte Apple**. Elle ne permet pas de s’approprier un appareil perdu ou volé, ni de contourner l’association « Localiser » côté Apple.
 > - Le flux n’effectue **aucun appel aux serveurs Apple** et ne collecte **aucun identifiant de compte**. Il ne génère pas de ticket d’activation serveur.
 > - Le serveur web local écoute par défaut sur `127.0.0.1`, **sans authentification ni TLS** : ne l’exposez pas sur le réseau.
-> - Les sorties de diagnostic peuvent contenir l’**ECID** (voire d’autres identifiants selon l’outil). Ne publiez jamais de logs, captures ou sorties brutes contenant un ECID, un UDID, un numéro de série ou un identifiant Apple. Les exemples ci-dessous utilisent des valeurs génériques ou masquées.
+> - Les sorties brutes d’outils tiers ou d’anciennes versions peuvent contenir l’**ECID** (voire d’autres identifiants). Dans la version `v1.0.0`, `DeviceSnapshot.to_public_dict()`, l’interface et `/api/diagnostics` retirent l’ECID, et `scripts/probe_once.py` n’imprime que ce snapshot public. Ne publiez jamais de logs, captures ou sorties brutes contenant un ECID, un UDID, un numéro de série ou un identifiant Apple. Les exemples ci-dessous utilisent des valeurs génériques ou masquées.
 
 ---
 
@@ -68,14 +70,14 @@ Points clés :
 1. Vérifier Python (3.10+ requis par le projet) :
 
    ```bash
-   cd /mnt/c/dev/apple-research/a5-companion
+   cd /mnt/c/dev/a5-companion
    python3 --version
    ```
 
 2. Installer les dépendances du backend réel. Le projet `requirements.txt` épingle `pymobiledevice3==11.55.0`. L’environnement `.venv` du projet (ignoré par Git) est utilisable :
 
    ```bash
-   cd /mnt/c/dev/apple-research/a5-companion
+   cd /mnt/c/dev/a5-companion
    python3 -m venv .venv
    .venv/bin/python -m pip install -r requirements.txt
    .venv/bin/python -c 'import importlib.metadata as m; print(m.version("pymobiledevice3"))'
@@ -86,7 +88,7 @@ Points clés :
    Variante : installer dans le Python utilisateur WSL à la place :
 
    ```bash
-   cd /mnt/c/dev/apple-research/a5-companion
+   cd /mnt/c/dev/a5-companion
    python3 -m pip install -r requirements.txt
    ```
 
@@ -153,7 +155,7 @@ Objectif : confirmer que l’appareil est visible en mode normal via `usbmuxd` e
 ### 4.1 Sonde CLI en lecture seule (`scripts/probe_once.py`)
 
 ```bash
-cd /mnt/c/dev/apple-research/a5-companion
+cd /mnt/c/dev/a5-companion
 PYTHONPATH=. USBMUXD_SOCKET_ADDRESS=/var/run/usbmuxd \
   .venv/bin/python scripts/probe_once.py
 ```
@@ -174,7 +176,7 @@ Attendu (extrait ; l’ECID est volontairement masqué ici) :
 ### 4.2 Interface web en lecture seule
 
 ```bash
-cd /mnt/c/dev/apple-research/a5-companion
+cd /mnt/c/dev/a5-companion
 A5_PYTHON=.venv/bin/python ./scripts/run_wsl.sh --backend pymobiledevice3
 ```
 
@@ -212,7 +214,7 @@ Prérequis avant de lancer :
 Lancer le serveur en écriture :
 
 ```bash
-cd /mnt/c/dev/apple-research/a5-companion
+cd /mnt/c/dev/a5-companion
 A5_PYTHON=.venv/bin/python ./scripts/run_wsl.sh --backend pymobiledevice3 --allow-write
 ```
 
@@ -324,7 +326,7 @@ Ce chemin effectue un cycle supplémentaire (pull du cache, dépôt du payload d
 | `Timed out waiting for a normal-mode device via usbmux` / `Timed out opening a lockdownd session via usbmux` / `Timed out reading lockdown values` | `usbmuxd` absent ou socket non utilisé ; appareil non attaché ; appareil en DFU/récupération ; autre processus bloquant l’accès | Vérifier `ls -l /var/run/usbmuxd` et `pgrep -a usbmuxd` dans WSL ; `usbipd list` puis `usbipd attach --wsl --busid <BUSID> --auto-attach` ; vérifier que l’appareil affiche l’iOS en mode normal ; s’assurer que `USBMUXD_SOCKET_ADDRESS=/var/run/usbmuxd` est bien défini (ou passer par `scripts/run_wsl.sh`, qui l’exporte par défaut). Si votre shell contient une valeur erronée, faites `unset USBMUXD_SOCKET_ADDRESS` avant de relancer. |
 | `No normal-mode device visible via usbmux: ...` | Appareil absent, en DFU (`05ac:1227`) ou en récupération, câble/port instable, `usbmuxd` non démarré | Redémarrer l’appareil en mode normal ; utiliser un câble/port direct ; revérifier `usbipd list` (`05ac:12aa`) puis `usbmuxd`. |
 | `ConnectionTerminatedError` pendant un reboot | L’appareil coupe la session `lockdownd` en redémarrant ; comportement attendu | Laisser `wait_for_device()` se reconnecter. Si l’erreur persiste ou si l’appareil ne revient jamais : vérifier `usbipd` (`Attached`) et `usbmuxd`, puis rattacher avec `--auto-attach`. |
-| Écriture AFC bloquée / pas de ligne `Wrote Downloads/downloads.28.sqlitedb` | Ancienne version utilisant `set_file_contents()` : `pymobiledevice3` 11.55 peut envoyer tout le fichier (jusqu’à 1 Gio) en un seul paquet AFC WRITE, ce qui fige sur iOS 9 via usbipd/WSL pour les gros fichiers (dont `downloads.28.sqlitedb`, 122 880 octets) | Vérifier d’abord le commit : `git log --oneline -1` doit être au moins `e1b8e64` (qui introduit `afc_write_chunked` avec `chunk_size=32768`). Vérifier la version de `pymobiledevice3` (`11.55.0`). Si un processus est resté bloqué, arrêter proprement (`Ctrl+C`), vérifier l’état de l’appareil en lecture seule, s’assurer qu’aucun autre processus n’utilise l’AFC, puis relancer. |
+| Écriture AFC bloquée / pas de ligne `Wrote Downloads/downloads.28.sqlitedb` | Ancienne version utilisant `set_file_contents()` : `pymobiledevice3` 11.55 peut envoyer tout le fichier (jusqu’à 1 Gio) en un seul paquet AFC WRITE, ce qui fige sur iOS 9 via usbipd/WSL pour les gros fichiers (dont `downloads.28.sqlitedb`, 122 880 octets) | Vérifier d’abord le commit : `git log --oneline -1` doit être `e1b8e64` ou plus récent (la version `v1.0.0` inclut `afc_write_chunked` avec `chunk_size=32768`). Vérifier la version de `pymobiledevice3` (`11.55.0`). Si un processus est resté bloqué, arrêter proprement (`Ctrl+C`), vérifier l’état de l’appareil en lecture seule, s’assurer qu’aucun autre processus n’utilise l’AFC, puis relancer. |
 | `No built-in MobileGestalt template for build ...; will pull the device cache` | Build absent de `a5companion/data/itunesstored/templates.json` (ou build inconnu) | Comportement de fallback normal. Vérifier que l’appareil est bien en `9.3.5` build `13G36` (template présent) et que le Wi-Fi est actif. Ne pas modifier `templates.json` à la main. |
 | `Template was not accepted; falling back to device cache.` | Le template intégré n’a pas conduit à `ShouldHactivate=true` après le premier cycle | Le module tente automatiquement le cache de l’appareil. Prévoir le temps supplémentaire (pull + 30 s + nouveau cycle) et vérifier le Wi-Fi. |
 | `Failed to parse pulled MobileGestalt cache: ...` | Cache `MobileGestalt` récupéré illisible/incomplet (AFC ou reconnexion instable) | Vérifier la stabilité USB (`usbipd --auto-attach`, `usbmuxd`), le Wi-Fi et l’absence d’autre processus ; relancer le flux. |
@@ -332,9 +334,9 @@ Ce chemin effectue un cycle supplémentaire (pull du cache, dépôt du payload d
 | `Device did not activate after reboot, please try again` | `ActivationState` n’est jamais passé à `Activated` dans le délai (180 s) après le second reboot | Vérifier le Wi-Fi et la reconnexion USB ; rescanner pour confirmer l’état ; relancer si l’appareil est toujours `Unactivated`. |
 | `Device did not reconnect in time (...s)` / `Device did not reconnect while waiting for activation` | L’appareil n’est pas revenu via `usbmux` après reboot (usbipd détaché, `usbmuxd` arrêté, câble) | Vérifier `usbipd list` et rattacher avec `--auto-attach`, vérifier `/var/run/usbmuxd` et `usbmuxd`, puis rescanner. |
 | `Unsupported iOS version for local hacktivation: ...` ou `Unsupported iOS version for itunesstored flow: (0,)` | Version hors plage ou illisible | L’UI n’autorise que `9.3.5`/`9.3.6`. Vérifier le couple modèle/iOS via la sonde lecture seule ; ne pas forcer sur une autre version dans ce parcours. |
-| Bouton d’hacktivation grisé / `Read-only mode...` | Serveur lancé sans `--allow-write` | Relancer avec `--allow-write`. |
+| Bouton d’hacktivation grisé / `Read-only mode...` | Serveur lancé sans `--allow-write` | Relancer avec `--allow-write`, `A5_ALLOW_WRITE=1 ./scripts/run_wsl.sh`, ou le lanceur Windows `A5-Companion.bat` (confirmation explicite dans l’interface). |
 | `Device already reports Activated; nothing to do.` / `Device already activated locally; nothing to do.` | L’appareil est déjà `Activated` localement | Aucune action nécessaire ; passer à la vérification finale. |
-| `Erreur : le module pymobiledevice3 n'est pas installé pour ce Python.` | Le Python utilisé par `run_wsl.sh` (`A5_PYTHON`, défaut `python3`) n’a pas `pymobiledevice3` | Installer avec `.venv/bin/python -m pip install -r requirements.txt` puis lancer avec `A5_PYTHON=.venv/bin/python`, ou installer dans `python3`. Le script n’installe rien automatiquement. |
+| `Erreur : le module pymobiledevice3 n'est pas installé pour ce Python.` | Le Python utilisé par `run_wsl.sh` (`A5_PYTHON`, sinon `.venv/bin/python` s’il existe, sinon `python3`) n’a pas `pymobiledevice3` | Installer avec `.venv/bin/python -m pip install -r requirements.txt` puis lancer avec `A5_PYTHON=.venv/bin/python` (ou le lanceur Windows), ou installer dans `python3`. Le script n’installe rien automatiquement. |
 | `Serveur local injoignable` dans le navigateur | Processus `a5companion` arrêté ou port différent | Relancer le serveur et vérifier `http://127.0.0.1:8765`, ou choisir un autre port (`--port 8766`). |
 | Port `8765` déjà utilisé | Un autre processus écoute déjà | Arrêter l’ancien processus ou utiliser `--port 8766`. |
 
@@ -360,7 +362,7 @@ Le succès est établi par la combinaison suivante :
 4. **Sonde lecture seule** après le flux :
 
    ```bash
-   cd /mnt/c/dev/apple-research/a5-companion
+   cd /mnt/c/dev/a5-companion
    PYTHONPATH=. USBMUXD_SOCKET_ADDRESS=/var/run/usbmuxd \
      .venv/bin/python scripts/probe_once.py
    ```
@@ -370,7 +372,7 @@ Le succès est établi par la combinaison suivante :
 5. **Contrôle ponctuel `ShouldHactivate` + `ActivationState`** (lecture seule). Pendant le flux, `ShouldHactivate=true` est journalisé avant le second reboot. Pour relire les deux valeurs après coup, sans écriture :
 
    ```bash
-   cd /mnt/c/dev/apple-research/a5-companion
+   cd /mnt/c/dev/a5-companion
    PYTHONPATH=. USBMUXD_SOCKET_ADDRESS=/var/run/usbmuxd \
      .venv/bin/python - <<'PY'
    import asyncio
@@ -405,8 +407,8 @@ Le succès est établi par la combinaison suivante :
 ## 9. Références internes
 
 - `README.md` — vue d’ensemble, limites, crédits.
-- `docs/RUNNING.md` — lancement mock/réel, options `run_wsl.sh` / `run_windows.ps1`, scénarios.
-- `docs/TESTING.md` — suite de tests (48 tests), couverture et limites.
+- `docs/RUNNING.md` — lancement bureau Windows (`A5-Companion.bat`, `launch_windows.ps1`), mock/réel, options `run_wsl.sh` / `run_windows.ps1`, scénarios.
+- `docs/TESTING.md` — suite de tests (184 tests dans `v1.0.0` ; 48 lors de la validation initiale), couverture et limites.
 - `scripts/run_wsl.sh` — lanceur WSL, export `USBMUXD_SOCKET_ADDRESS=/var/run/usbmuxd`.
 - `scripts/probe_once.py` — sonde lecture seule.
 - `a5companion/legacy_hacktivation.py` — `afc_write_chunked`, template/cache, `ShouldHactivate`, `wait_for_activation`.

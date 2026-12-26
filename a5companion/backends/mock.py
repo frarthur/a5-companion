@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Dict
+import os
+from typing import Any, Dict
 
 from a5companion.models import ActivationState, DeviceMode, DeviceSnapshot
 
@@ -49,6 +50,39 @@ SCENARIOS: Dict[str, DeviceSnapshot] = {
         activation_state=ActivationState.ACTIVATED.value,
         jailbroken=True,
         note="Mock iPad mini 1 with SSH/Cydia",
+        components={
+            "cydia": True,
+            "sileo": False,
+            "ssh": True,
+            "afc2": True,
+            "iocaste": True,
+            "appsync": True,
+            "openssh": True,
+            "filza": True,
+            "ipainstaller": True,
+        },
+    ),
+    "partial_jailbreak_ipad": DeviceSnapshot(
+        connected=True,
+        mode=DeviceMode.NORMAL.value,
+        product_type="iPad2,5",
+        product_version="9.3.5",
+        build_version="13G36",
+        cpid=0x8942,
+        activation_state=ActivationState.ACTIVATED.value,
+        jailbroken=False,
+        note="Mock iPad after hacktivation: Cydia present but SSH/AFC2 inactive",
+        components={
+            "cydia": True,
+            "sileo": False,
+            "ssh": False,
+            "afc2": False,
+            "iocaste": False,
+            "appsync": False,
+            "openssh": False,
+            "filza": False,
+            "ipainstaller": False,
+        },
     ),
     "pwned_dfu_ipod": DeviceSnapshot(
         connected=True,
@@ -107,15 +141,84 @@ class MockBackend:
         for message in [
             "Checking activation state via lockdownd...",
             "Building MobileGestalt cache payload...",
-            "Pushing payload via AFC Downloads...",
+            "Pushing payload via AFC...",
+            "Writing Downloads/downloads.28.sqlitedb via chunked AFC... (mock)",
+            "Wrote Downloads/downloads.28.sqlitedb (mock)",
+            "Writing Downloads/patched.plist via AFC... (mock)",
+            "Wrote Downloads/patched.plist (mock)",
             "Rebooting device...",
             "Waiting for device to reconnect...",
             "ShouldHactivate=true (mock)",
+            "Waiting for activation... (mock)",
+            "Local hacktivation completed (mock).",
+            "ActivationState=Activated (mock).",
         ]:
             log(message)
             await asyncio.sleep(self.step_delay)
 
         self._snapshot.activation_state = ActivationState.ACTIVATED.value
         self._snapshot.note = "Mock local hacktivation completed (reboot simulated)"
-        log("Local hacktivation completed (mock).")
+        if self.scenario == "activated_ipod":
+            pass
         return DeviceSnapshot(**self._snapshot.to_dict())
+
+    async def install_ipa(
+        self,
+        local_path: str,
+        safe_filename: str,
+        log,
+        install: bool = True,
+        cleanup: bool = True,
+    ) -> Dict[str, Any]:
+        """Simulate IPA transfer to /var/mobile/Documents and optional install."""
+        if not self._snapshot.connected:
+            raise RuntimeError("No device connected")
+        if self._snapshot.activation_state != ActivationState.ACTIVATED.value:
+            raise RuntimeError("Device must be activated locally before installing an IPA")
+        if not self._snapshot.is_target_model:
+            raise RuntimeError("Mock IPA install only supports A5 0x8942 targets")
+        device_path = f"/var/mobile/Documents/{safe_filename}"
+        size_bytes = os.path.getsize(local_path) if local_path and os.path.exists(local_path) else 0
+
+        log(f"Transfert de {safe_filename} vers {device_path} (mock AFC2)...")
+        await asyncio.sleep(self.step_delay)
+        log(f"Wrote {device_path} ({size_bytes} octets, blocs de 32 Kio simulés)")
+        installed = False
+        ssh_used = False
+        cleaned = False
+        steps = ["transfer"]
+        comps = self._snapshot.components or {}
+        if install:
+            if comps.get("ssh") and comps.get("ipainstaller"):
+                log(f"Installation de {safe_filename} via ipainstaller (mock SSH)...")
+                await asyncio.sleep(self.step_delay)
+                installed = True
+                ssh_used = True
+                steps.append("install")
+                log("ipainstaller terminé (mock).")
+            else:
+                log(
+                    "ipainstaller ou SSH indisponible (mock) : fichier conservé sur l'appareil, "
+                    f"installation manuelle : ipainstaller {device_path}"
+                )
+            if cleanup and installed:
+                log(f"Nettoyage de {device_path} (mock).")
+                cleaned = True
+                steps.append("cleanup")
+        message = (
+            f"IPA installé via ipainstaller (simulation mock) : {device_path}"
+            if installed
+            else f"IPA transféré dans {device_path} (simulation mock). "
+                 "Installation manuelle via Filza ou ipainstaller."
+        )
+        return {
+            "ok": True,
+            "filename": safe_filename,
+            "device_path": device_path,
+            "bytes": size_bytes,
+            "installed": installed,
+            "ssh_used": ssh_used,
+            "cleaned": cleaned,
+            "steps": steps,
+            "message": message,
+        }

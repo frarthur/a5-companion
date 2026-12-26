@@ -7,7 +7,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 
-PYTHON_BIN="${A5_PYTHON:-python3}"
+if [[ -n "${A5_PYTHON:-}" ]]; then
+  PYTHON_BIN="$A5_PYTHON"
+elif [[ -x "$ROOT_DIR/.venv/bin/python" ]]; then
+  PYTHON_BIN="$ROOT_DIR/.venv/bin/python"
+else
+  PYTHON_BIN="python3"
+fi
 BACKEND="${A5_BACKEND:-mock}"
 SCENARIO="${A5_SCENARIO:-locked_ipod}"
 HOST="${A5_HOST:-127.0.0.1}"

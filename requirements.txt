@@ -1,2 +1,5 @@
 # Real-device backend (optional for UI/mock mode)
 pymobiledevice3==11.55.0
+# Optional: used for SSH-based component detection and ipainstaller automation
+# (installed automatically as a pymobiledevice3 dependency)
+paramiko>=3.0

@@ -4,14 +4,41 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "a5-companion"
-version = "0.1.0"
-description = "Local research workflow companion for Apple A5 S5L8942 devices"
+version = "1.0.0"
+description = "Autonomous local hacktivation, jailbreak assistant and IPA installer for Apple A5 S5L8942 devices (iOS 9.3.5/9.3.6)"
+readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
+authors = [{name = "A5 Companion contributors"}]
+keywords = ["apple", "a5", "s5l8942", "ios", "hacktivation", "ipod-touch-5", "ipad-mini-1"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Utilities",
+]
 dependencies = []
 
 [project.optional-dependencies]
 device = ["pymobiledevice3==11.55.0"]
+ssh = ["paramiko>=3.0"]
+dev = ["pytest>=8"]
 
 [project.scripts]
 a5-companion = "a5companion.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/frarthur/a5-companion"
+Repository = "https://github.com/frarthur/a5-companion"
+
+[tool.setuptools.packages.find]
+include = ["a5companion*"]
+
+[tool.setuptools.package-data]
+a5companion = ["static/*", "data/itunesstored/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"

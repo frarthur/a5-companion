@@ -39,6 +39,9 @@ class DeviceSnapshot:
     pwned: bool = False
     backend: str = ""
     note: str = ""
+    # Safe booleans for jailbreak assistant detection (cydia, ssh, afc2,
+    # iocaste, appsync, openssh, filza, ipainstaller, sileo).  No identifiers.
+    components: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def is_target_model(self) -> bool:

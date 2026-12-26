@@ -1,0 +1,54 @@
+# Virtual environments (never commit; the local WSL venv is symlinked/copied)
+.venv
+.venv/
+venv/
+env/
+
+# Python caches and build artifacts
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+*.spec
+
+# Local runtime artifacts: logs, uploaded IPAs, device dumps, diagnostics
+*.log
+*.ipa
+*.ipsw
+*.sqlitedb
+*.sqlite
+*.db
+*.dump
+*.bin
+*.uf2
+*.o
+*.d
+*.mobileprovision
+*.p12
+*.pem
+*.key
+diagnostics/
+exports/
+dumps/
+logs/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# Environment / secrets
+.env
+.env.*

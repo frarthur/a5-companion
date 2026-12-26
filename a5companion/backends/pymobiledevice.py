@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import inspect
-from typing import Any, Mapping
+import os
+from typing import Any, Dict, Mapping
 
 from a5companion.models import ActivationState, DeviceMode, DeviceSnapshot
 
@@ -24,6 +25,18 @@ JAILBREAK_APP_NAMES = frozenset({
     "zebra.app",
 })
 SSH_PORT = 22
+SSH_DEFAULT_PASSWORD = "alpine"
+COMPONENT_KEYS = (
+    "cydia",
+    "sileo",
+    "ssh",
+    "afc2",
+    "iocaste",
+    "appsync",
+    "openssh",
+    "filza",
+    "ipainstaller",
+)
 
 
 def _as_int(value: Any) -> int:
@@ -190,6 +203,163 @@ class PymobiledeviceBackend:
             return True
         return await self._detect_jailbroken_afc(lockdown, timeout)
 
+    # ------------------------------------------------------------------
+    # Optional SSH helpers (paramiko) and component detection
+    # ------------------------------------------------------------------
+    async def _open_ssh_socket(self, lockdown, timeout: float):
+        from pymobiledevice3.usbmux import select_device
+
+        udid = getattr(lockdown, "udid", None)
+        device = await asyncio.wait_for(select_device(udid=udid), timeout=timeout)
+        if device is None:
+            return None
+        return await asyncio.wait_for(device.connect(SSH_PORT), timeout=timeout)
+
+    def _ssh_password(self) -> str:
+        return os.environ.get("A5_SSH_PASSWORD") or SSH_DEFAULT_PASSWORD
+
+    async def _ssh_exec(
+        self, lockdown, command: str, timeout: Optional[float] = None
+    ) -> tuple[int, str, str]:
+        """Run a command as root over SSH through the usbmux socket.
+
+        Requires the optional ``paramiko`` dependency and OpenSSH already
+        installed on the device.  Raises RuntimeError if unavailable.
+        """
+        timeout = float(timeout or max(0.5, min(self.timeout, 20.0)))
+        try:
+            import paramiko
+        except ImportError as exc:  # pragma: no cover - paramiko is optional
+            raise RuntimeError("paramiko is not installed (optional SSH support)") from exc
+        sock = await self._open_ssh_socket(lockdown, timeout)
+        if sock is None:
+            raise RuntimeError("SSH device endpoint not available via usbmux")
+
+        def _run() -> tuple[int, str, str]:
+            transport = paramiko.Transport(sock)
+            try:
+                transport.banner_timeout = timeout
+                transport.connect(username="root", password=self._ssh_password())
+                channel = transport.open_session()
+                channel.settimeout(timeout)
+                channel.exec_command(command)
+                stdout = channel.makefile("rb").read().decode("utf-8", errors="replace")
+                stderr = channel.makefile_stderr("rb").read().decode("utf-8", errors="replace")
+                code = channel.recv_exit_status()
+                return int(code), stdout, stderr
+            finally:
+                try:
+                    transport.close()
+                except Exception:
+                    pass
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+
+        return await asyncio.wait_for(asyncio.to_thread(_run), timeout=timeout + 5.0)
+
+    @staticmethod
+    def _parse_component_dump(output: str) -> Dict[str, Any]:
+        """Parse the marker-delimited output of the SSH inventory command."""
+        sections: Dict[str, str] = {}
+        current = None
+        for raw in (output or "").splitlines():
+            line = raw.strip()
+            if line in ("__APPS__", "__DPKG__", "__BIN__", "__END__"):
+                current = line.strip("_")
+                sections.setdefault(current, "")
+                continue
+            if current:
+                sections[current] += line + "\n"
+        return sections
+
+    async def _collect_components(self, lockdown) -> Dict[str, bool]:
+        """Best-effort detection of jailbreak components (safe booleans only)."""
+        timeout = max(0.5, min(self.timeout, 6.0))
+        components: Dict[str, bool] = {key: False for key in COMPONENT_KEYS}
+        components["ssh"] = await self._detect_jailbroken_ssh(lockdown, timeout)
+
+        apps: list[str] = []
+        dpkg_text = ""
+        bins: list[str] = []
+
+        try:
+            from pymobiledevice3.services.afc import AfcService
+
+            async def _via_afc() -> None:
+                nonlocal apps, dpkg_text, bins
+                async with AfcService(
+                    lockdown=lockdown, service_name="com.apple.afc2"
+                ) as afc:
+                    apps = [str(x) for x in await afc.listdir("/Applications")]
+                    components["afc2"] = True
+                    try:
+                        raw = await afc.get_file_contents("/var/lib/dpkg/status")
+                        if isinstance(raw, (bytes, bytearray)):
+                            dpkg_text = bytes(raw).decode("utf-8", errors="ignore")
+                        elif isinstance(raw, str):
+                            dpkg_text = raw
+                    except Exception:
+                        pass
+                    for remote_dir in ("/usr/bin", "/usr/sbin"):
+                        try:
+                            entries = await afc.listdir(remote_dir)
+                            bins.extend(str(x) for x in entries)
+                        except Exception:
+                            pass
+
+            await asyncio.wait_for(_via_afc(), timeout=timeout)
+        except Exception:
+            pass
+
+        if components["ssh"] and not components["afc2"]:
+            try:
+                command = (
+                    "echo __APPS__; ls /Applications 2>/dev/null; "
+                    "echo __DPKG__; cat /var/lib/dpkg/status 2>/dev/null; "
+                    "echo __BIN__; ls /usr/bin/ipainstaller /usr/sbin/sshd 2>/dev/null; "
+                    "echo __END__"
+                )
+                _code, stdout, _stderr = await self._ssh_exec(
+                    lockdown, command, timeout=timeout
+                )
+                sections = self._parse_component_dump(stdout)
+                apps = [line.strip() for line in sections.get("APPS", "").splitlines() if line.strip()]
+                dpkg_text = sections.get("DPKG", "")
+                bins = [line.strip() for line in sections.get("BIN", "").splitlines() if line.strip()]
+                if apps or dpkg_text or bins:
+                    # SSH inventory succeeded; treat AFC2 as unavailable unless
+                    # it was already confirmed above.
+                    components["afc2"] = components["afc2"]
+            except Exception:
+                pass
+
+        lower_apps = {os.path.basename(app).lower() for app in apps if app}
+        components["cydia"] = "cydia.app" in lower_apps
+        components["sileo"] = bool(lower_apps & {"sileo.app", "zebra.app", "installer.app"})
+        components["filza"] = "filza.app" in lower_apps
+        lower_bins = {os.path.basename(b).lower() for b in bins if b}
+        if "ipainstaller" in lower_bins:
+            components["ipainstaller"] = True
+        if "sshd" in lower_bins:
+            components["openssh"] = True
+        if apps and "cydia.app" in lower_apps:
+            # Cydia present through SSH/AFC2 is enough to flag the component.
+            components["cydia"] = True
+
+        if dpkg_text:
+            from a5companion.jailbreak import installed_package_names, package_presence
+
+            names = installed_package_names(dpkg_text)
+            presence = package_presence(names)
+            for key in ("iocaste", "appsync", "openssh", "filza"):
+                if presence.get(key):
+                    components[key] = True
+            if any(name.lower() == "ipainstaller" for name in names):
+                components["ipainstaller"] = True
+        return components
+
     async def probe(self) -> DeviceSnapshot:
         try:
             from pymobiledevice3.lockdown import create_using_usbmux
@@ -240,6 +410,14 @@ class PymobiledeviceBackend:
                 )
             except Exception:
                 jailbroken = False
+            components: Dict[str, Any] = {}
+            if jailbroken:
+                try:
+                    components = await asyncio.wait_for(
+                        self._collect_components(lockdown), timeout=self.timeout + 6.0
+                    )
+                except Exception:
+                    components = {}
             return DeviceSnapshot(
                 connected=True,
                 mode=DeviceMode.NORMAL.value,
@@ -253,6 +431,7 @@ class PymobiledeviceBackend:
                 pwned=False,
                 backend=self.name,
                 note="Normal mode via lockdownd/usbmux",
+                components=components,
             )
         except Exception as exc:
             return DeviceSnapshot(
@@ -331,3 +510,188 @@ class PymobiledeviceBackend:
                 reconnect_timeout=self.activation_timeout,
             )
         return await self.probe()
+
+    async def install_ipa(
+        self,
+        local_path: str,
+        safe_filename: str,
+        log,
+        install: bool = True,
+        cleanup: bool = True,
+    ) -> Dict[str, Any]:
+        """Transfer a validated IPA to the device and optionally install it over SSH.
+
+        Primary target: ``/var/mobile/Documents/<safe>.ipa`` through AFC2 when
+        jailbroken.  Fallback: media AFC ``/Downloads/<safe>.ipa`` (exposed as
+        ``/var/mobile/Media/Downloads/<safe>.ipa``).  Installation uses
+        ``ipainstaller`` over SSH (paramiko) only when SSH and the binary are
+        both available; otherwise the file is kept and manual commands are
+        returned.  Every transfer is chunked at 32 KiB (see docs/HISTORY-A5.md).
+        """
+        from pymobiledevice3.lockdown import create_using_usbmux
+        from pymobiledevice3.services.afc import AfcService
+
+        from a5companion.ipa import (
+            afc_write_file_chunked,
+            device_documents_path,
+            format_size,
+            media_downloads_path,
+        )
+
+        local_path = str(local_path)
+        if not os.path.isfile(local_path):
+            raise RuntimeError(f"Fichier IPA introuvable : {local_path}")
+        size_bytes = os.path.getsize(local_path)
+
+        try:
+            lockdown = await asyncio.wait_for(
+                create_using_usbmux(), timeout=self.timeout
+            )
+        except (asyncio.TimeoutError, TimeoutError) as exc:
+            raise RuntimeError("Timed out opening a lockdownd session via usbmux") from exc
+        except Exception as exc:
+            raise RuntimeError(f"Failed to open a lockdownd session via usbmux: {exc}") from exc
+
+        transfer_timeout = max(self.activation_timeout, 300.0)
+        try:
+            try:
+                values = await asyncio.wait_for(
+                    lockdown.get_value(), timeout=self.timeout
+                )
+            except (asyncio.TimeoutError, TimeoutError) as exc:
+                raise RuntimeError("Timed out reading lockdown values") from exc
+            if not isinstance(values, dict):
+                values = {}
+            state = normalize_activation_state(values.get("ActivationState"))
+            if state != ActivationState.ACTIVATED.value:
+                raise RuntimeError(
+                    "L'appareil doit être activé localement (ActivationState=Activated) "
+                    "avant de transférer un IPA."
+                )
+
+            log(f"Transfert IPA : {safe_filename} ({format_size(size_bytes)})")
+            transferred_path = ""
+            used_afc2 = False
+            try:
+                async with AfcService(
+                    lockdown=lockdown, service_name="com.apple.afc2"
+                ) as afc:
+                    remote = device_documents_path(safe_filename)
+                    log(f"Écriture AFC2 vers {remote} (blocs de 32 Kio)...")
+                    await asyncio.wait_for(
+                        afc_write_file_chunked(afc, remote, local_path),
+                        timeout=transfer_timeout,
+                    )
+                    transferred_path = remote
+                    used_afc2 = True
+            except Exception as exc:
+                log(f"AFC2 indisponible ({exc}) : repli sur AFC média (Downloads)...")
+                async with AfcService(lockdown=lockdown) as afc:
+                    remote = media_downloads_path(safe_filename)
+                    log(f"Écriture AFC média vers {remote} (blocs de 32 Kio)...")
+                    await asyncio.wait_for(
+                        afc_write_file_chunked(afc, remote, local_path),
+                        timeout=transfer_timeout,
+                    )
+                    transferred_path = remote
+            log(f"Wrote {transferred_path} ({format_size(size_bytes)})")
+
+            install_remote = transferred_path
+            if transferred_path.startswith("/Downloads/"):
+                install_remote = "/var/mobile/Media" + transferred_path
+            manual_command = f"ipainstaller {install_remote}"
+
+            installed = False
+            ssh_used = False
+            cleaned = False
+            message = f"IPA transféré dans {transferred_path}."
+            if install:
+                ssh_available = await self._detect_jailbroken_ssh(
+                    lockdown, timeout=min(self.timeout, 5.0)
+                )
+                if ssh_available:
+                    try:
+                        log("SSH disponible : vérification d'ipainstaller...")
+                        code, stdout, _stderr = await self._ssh_exec(
+                            lockdown,
+                            "command -v ipainstaller || which ipainstaller",
+                            timeout=min(self.timeout, 12.0),
+                        )
+                        ipainstaller_path = (
+                            stdout.strip().splitlines()[0].strip() if stdout.strip() else ""
+                        )
+                        if code != 0 or not ipainstaller_path:
+                            log(
+                                "ipainstaller introuvable sur l'appareil : "
+                                "installation manuelle requise (Cydia ou Filza)."
+                            )
+                            message = (
+                                f"IPA transféré dans {transferred_path}. ipainstaller absent : "
+                                f"installez-le via Cydia ou utilisez Filza. Commande : {manual_command}"
+                            )
+                        else:
+                            log(f"Installation via {ipainstaller_path} {install_remote} ...")
+                            code, stdout, stderr = await self._ssh_exec(
+                                lockdown,
+                                f"{ipainstaller_path} {install_remote}",
+                                timeout=max(self.timeout * 4, 120.0),
+                            )
+                            ssh_used = True
+                            combined = "\n".join(part for part in (stdout.strip(), stderr.strip()) if part)
+                            if code == 0:
+                                installed = True
+                                message = f"IPA installé via ipainstaller : {install_remote}"
+                                if combined:
+                                    message += f" — {combined[:200]}"
+                                log(message)
+                            else:
+                                log(f"ipainstaller a échoué (code {code}) : {combined[:300]}")
+                                message = (
+                                    f"IPA transféré dans {transferred_path}, mais ipainstaller a échoué "
+                                    f"(code {code}). Commande manuelle : {manual_command}"
+                                )
+                    except Exception as exc:
+                        log(f"Installation SSH impossible : {exc}")
+                        message = (
+                            f"IPA transféré dans {transferred_path}. Installation SSH impossible ({exc}). "
+                            f"Commande manuelle : {manual_command}"
+                        )
+                else:
+                    log(
+                        "SSH/OpenSSH indisponible : fichier conservé sur l'appareil, "
+                        "installation manuelle via Filza ou ipainstaller."
+                    )
+                    message = (
+                        f"IPA transféré dans {transferred_path}. OpenSSH/ipainstaller indisponible : "
+                        f"installez l'IPA via Filza ou la commande : {manual_command}"
+                    )
+
+            if cleanup and installed:
+                try:
+                    if used_afc2:
+                        async with AfcService(
+                            lockdown=lockdown, service_name="com.apple.afc2"
+                        ) as afc:
+                            await afc.rm(transferred_path)
+                    else:
+                        async with AfcService(lockdown=lockdown) as afc:
+                            await afc.rm(transferred_path)
+                    cleaned = True
+                    log(f"Nettoyage : {transferred_path} supprimé de l'appareil.")
+                except Exception as exc:
+                    log(f"Nettoyage impossible : {exc}")
+
+            return {
+                "ok": True,
+                "filename": safe_filename,
+                "device_path": transferred_path,
+                "bytes": size_bytes,
+                "installed": installed,
+                "ssh_used": ssh_used,
+                "cleaned": cleaned,
+                "used_afc2": used_afc2,
+                "command": manual_command,
+                "message": message,
+            }
+        finally:
+            await _close_lockdown(lockdown)
