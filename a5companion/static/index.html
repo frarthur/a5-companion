@@ -4,19 +4,30 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>A5 Companion</title>
+  <title>A5 Companion — Assistant local A5 (iOS 9.3.5/9.3.6)</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main class="shell">
+  <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <h1>A5 Companion</h1>
-        <p class="subtitle">Workflow local de recherche — iPod touch 5 / iPad mini 1 · S5L8942 (A5)</p>
+        <div class="logo" aria-hidden="true">A5</div>
+        <div class="brand-text">
+          <h1>A5 Companion <span id="versionPill" class="version-pill">v1.0.0</span></h1>
+          <p class="subtitle">Hacktivation locale · assistant jailbreak · installateur IPA — iPod touch 5 / iPad mini 1 (S5L8942)</p>
+        </div>
       </div>
-      <div class="pills" aria-label="État du backend">
-        <span id="backendPill" class="pill">backend ?</span>
-        <span id="modePill" class="pill pill-readonly">lecture seule</span>
+      <div class="top-actions">
+        <div class="pills" aria-label="État du serveur et du backend">
+          <span id="connPill" class="pill pill-offline">serveur…</span>
+          <span id="backendPill" class="pill">backend —</span>
+          <span id="modePill" class="pill pill-readonly">lecture seule</span>
+        </div>
+        <div class="top-buttons">
+          <button id="refreshBtn" class="btn ghost small" type="button">Actualiser</button>
+          <button id="diagBtn" class="btn ghost small" type="button">Exporter diagnostics</button>
+        </div>
       </div>
     </header>
 
@@ -36,6 +47,248 @@
       <p id="modeBannerText">Chargement de l’état…</p>
     </section>
 
+    <nav class="card stepper-card" aria-label="Parcours guidé">
+      <div class="stepper-head">
+        <div class="stepper-title">
+          <strong id="wizardHeadline">Parcours guidé</strong>
+          <span id="wizardSummary" class="muted">Chargement…</span>
+        </div>
+        <span id="mockBadge" class="pill pill-mock" hidden>mode démo (mock)</span>
+      </div>
+      <div id="stepper" class="stepper" role="tablist" aria-label="Étapes"></div>
+      <div class="progress" role="progressbar" aria-label="Progression du parcours" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress">
+        <div id="progressFill" class="progress-fill"></div>
+      </div>
+    </nav>
+
+    <main id="panels" class="panels">
+      <!-- 1. Connexion -->
+      <section class="card panel" id="panel-connect" data-panel="connect" role="tabpanel" aria-labelledby="stepper">
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Étape 1</span>
+            <h2>Brancher l’appareil</h2>
+            <p class="lead">Branchez l’appareil en USB, puis laissez l’assistant vérifier le transport Windows/WSL et détecter l’appareil.</p>
+          </div>
+          <button id="btnConnectCheck" class="btn primary" type="button">Vérifier la connexion</button>
+        </div>
+        <div class="info-grid">
+          <article class="info-tile">
+            <span class="tile-icon" aria-hidden="true">🔌</span>
+            <h3>Câble &amp; alimentation</h3>
+            <p>Utilisez un câble USB de données direct (sans hub énergivore). L’appareil doit être allumé, sur l’écran Hello ou l’accueil.</p>
+          </article>
+          <article class="info-tile">
+            <span class="tile-icon" aria-hidden="true">📶</span>
+            <h3>Wi-Fi actif</h3>
+            <p>Le Wi-Fi doit être actif sur l’appareil <em>et</em> sur le PC pendant l’hacktivation : le flux <code>itunesstored</code> en dépend.</p>
+          </article>
+          <article class="info-tile">
+            <span class="tile-icon" aria-hidden="true">🤝</span>
+            <h3>Confiance &amp; écran</h3>
+            <p>Si l’appareil affiche « Faire confiance à cet ordinateur ? », acceptez sur l’appareil. Pour l’iPad, l’identifiant USB est <code>05ac:12ab</code> (iPod : <code>05ac:12aa</code>).</p>
+          </article>
+        </div>
+        <div class="callout" id="connectHint">
+          <strong>Première utilisation ?</strong> Le pré-vol de l’étape 2 vérifie <code>usbipd</code>, le service Apple Mobile Device, le socket <code>usbmuxd</code> et la visibilité USB dans WSL, avec des actions de correction.
+        </div>
+        <div class="panel-nav">
+          <span></span>
+          <button class="btn" type="button" data-nav="next" data-from="connect">Suivant : pré-vol →</button>
+        </div>
+      </section>
+
+      <!-- 2. Pré-vol -->
+      <section class="card panel" id="panel-preflight" data-panel="preflight" role="tabpanel" hidden>
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Étape 2</span>
+            <h2>Pré-vol Windows / WSL</h2>
+            <p class="lead">Contrôles en lecture seule du transport USB : <code>usbipd</code>, appareil Apple <code>05ac</code>, service Apple Mobile Device, socket <code>usbmuxd</code> et visibilité dans WSL.</p>
+          </div>
+          <button id="btnPreflightRefresh" class="btn" type="button">Relancer le pré-vol</button>
+        </div>
+        <div id="preflightSummary" class="summary-strip"></div>
+        <div id="preflightChecks" class="check-list"></div>
+        <p class="muted small-note">Les actions marquées <strong>UAC</strong> ouvrent une fenêtre d’élévation Windows ; rien n’est exécuté sans votre confirmation. Les commandes manuelles restent copiables.</p>
+        <div class="panel-nav">
+          <button class="btn ghost" type="button" data-nav="prev" data-from="preflight">← Précédent</button>
+          <button class="btn" type="button" data-nav="next" data-from="preflight">Suivant : scan →</button>
+        </div>
+      </section>
+
+      <!-- 3. Scan -->
+      <section class="card panel" id="panel-scan" data-panel="scan" role="tabpanel" hidden>
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Étape 3</span>
+            <h2>Scan &amp; validation</h2>
+            <p class="lead">Lecture de l’état via <code>lockdownd</code>/usbmux : cible A5 <code>0x8942</code>, iOS 9.3.5/9.3.6, mode normal et état d’activation.</p>
+          </div>
+          <button id="btnScan" class="btn primary" type="button">Scanner l’appareil</button>
+        </div>
+        <div class="device-grid">
+          <div><span>Statut</span><strong id="dConnected">—</strong></div>
+          <div><span>Mode</span><strong id="dMode">—</strong></div>
+          <div><span>Modèle</span><strong id="dModel">—</strong></div>
+          <div><span>CPID</span><strong id="dCpid">—</strong></div>
+          <div><span>iOS / build</span><strong id="dIos">—</strong></div>
+          <div><span>Activation</span><strong id="dActivation">—</strong></div>
+          <div><span>Jailbreak</span><strong id="dJailbreak">—</strong></div>
+          <div><span>PWND</span><strong id="dPwned">—</strong></div>
+        </div>
+        <p id="deviceNote" class="muted device-note"></p>
+        <h3 class="subhead">Contrôles de validation</h3>
+        <div id="validationChecks" class="check-list compact"></div>
+        <div class="panel-nav">
+          <button class="btn ghost" type="button" data-nav="prev" data-from="scan">← Précédent</button>
+          <button class="btn" type="button" data-nav="next" data-from="scan">Suivant : hacktivation →</button>
+        </div>
+      </section>
+
+      <!-- 4. Hacktivation -->
+      <section class="card panel" id="panel-hacktivate" data-panel="hacktivate" role="tabpanel" hidden>
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Étape 4</span>
+            <h2>Hacktivation locale</h2>
+            <p class="lead">Adaptation du flux <code>hacktiv8</code> : payload <code>itunesstored</code> + cache <code>MobileGestalt</code> (<code>ShouldHactivate=true</code>), puis deux redémarrages.</p>
+          </div>
+          <button id="hackBtn" class="btn primary big" type="button" disabled>Lancer l’hacktivation locale…</button>
+        </div>
+        <div id="hackGuardBox" class="guard-box blocked">
+          <strong id="hackGuardTitle">Vérification…</strong>
+          <span id="hackGuardHint"></span>
+        </div>
+        <div class="warning-panel">
+          <strong>À savoir avant de lancer :</strong>
+          <ul>
+            <li>L’opération <strong>modifie l’appareil</strong> (écriture de <code>Downloads/downloads.28.sqlitedb</code> et <code>Downloads/patched.plist</code>, redémarrages).</li>
+            <li><strong>Locale uniquement :</strong> elle ne retire pas le verrou iCloud/Apple côté serveur et ne détache pas le compte Apple.</li>
+            <li>Wi-Fi requis sur l’appareil et sur le PC. Utilisez <code>usbipd attach --auto-attach</code> pour survivre aux redémarrages.</li>
+          </ul>
+        </div>
+        <h3 class="subhead">Progression</h3>
+        <div id="hackProgress" class="timeline" aria-live="polite"></div>
+        <div id="hackResult" class="result-box" hidden></div>
+        <details class="tech-details">
+          <summary>Détails techniques (journal complet plus bas)</summary>
+          <ul>
+            <li>Payload SQLite de 122 880 octets écrit en blocs AFC de 32 Kio (évite le gel des grandes écritures uniques via usbipd sur iOS 9).</li>
+            <li>Template MobileGestalt intégré pour le build <code>13G36</code>/<code>13G37</code> ; repli sur le cache de l’appareil sinon.</li>
+            <li>Vérifie <code>ShouldHactivate</code>, redémarre, puis attend <code>ActivationState=Activated</code>.</li>
+          </ul>
+        </details>
+        <div class="panel-nav">
+          <button class="btn ghost" type="button" data-nav="prev" data-from="hacktivate">← Précédent</button>
+          <button class="btn" type="button" data-nav="next" data-from="hacktivate">Suivant : jailbreak →</button>
+        </div>
+      </section>
+
+      <!-- 5. Jailbreak -->
+      <section class="card panel" id="panel-jailbreak" data-panel="jailbreak" role="tabpanel" hidden>
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Étape 5</span>
+            <h2>Assistant jailbreak</h2>
+            <p class="lead">Le jailbreak se fait <strong>sur l’appareil</strong> (Carbon via Safari ou IPA sideloadée). L’outil détecte les composants et fournit les commandes copiables — sans automatiser Cydia.</p>
+          </div>
+          <button id="btnJailbreakRefresh" class="btn" type="button">Revérifier la détection</button>
+        </div>
+        <div id="jbBlocked" class="callout warn" hidden>
+          <strong>Activation locale requise.</strong> Terminez d’abord l’étape 4 (hacktivation) : Carbon/Safari a besoin d’un écran d’accueil utilisable, et aucun jailbreak 9.3.5 n’est déclenchable depuis l’écran de verrouillage d’activation.
+        </div>
+        <div id="jbContent" hidden>
+          <div id="jbPhase" class="summary-strip"></div>
+          <h3 class="subhead">Composants détectés</h3>
+          <div id="jbComponents" class="component-grid"></div>
+          <h3 class="subhead">Parcours recommandé</h3>
+          <div id="jbSteps" class="guide-list"></div>
+          <h3 class="subhead">Commandes (SSH / ipainstaller)</h3>
+          <div id="jbCommands" class="command-list"></div>
+          <h3 class="subhead">Alternatives (IPA sideloadée)</h3>
+          <div id="jbAlternatives" class="alt-grid"></div>
+          <div id="jbNotes" class="callout"></div>
+        </div>
+        <div class="panel-nav">
+          <button class="btn ghost" type="button" data-nav="prev" data-from="jailbreak">← Précédent</button>
+          <button class="btn" type="button" data-nav="next" data-from="jailbreak">Suivant : IPA →</button>
+        </div>
+      </section>
+
+      <!-- 6. IPA -->
+      <section class="card panel" id="panel-ipa" data-panel="ipa" role="tabpanel" hidden>
+        <div class="panel-head">
+          <div>
+            <span class="eyebrow">Étape 6</span>
+            <h2>Installer un IPA</h2>
+            <p class="lead">Validation locale (tranche 32-bit ARM, <code>MinimumOSVersion</code> ≤ 9.3.6), transfert vers <code>/var/mobile/Documents</code> via AFC2 puis installation optionnelle <code>ipainstaller</code> (SSH).</p>
+          </div>
+          <button id="ipaCleanupBtn" class="btn ghost" type="button">Retirer l’IPA local</button>
+        </div>
+        <div id="ipaBlocked" class="callout warn" hidden>
+          <strong>Activation locale requise.</strong> L’appareil doit être activé localement (étape 4) pour transférer un IPA.
+        </div>
+        <div id="ipaContent">
+          <div class="ipa-upload-row">
+            <label id="ipaDrop" class="dropzone" for="ipaInput">
+              <input id="ipaInput" type="file" accept=".ipa,application/octet-stream" hidden>
+              <span class="drop-icon" aria-hidden="true">⬆️</span>
+              <span class="drop-title">Déposez un fichier <code>.ipa</code> ici ou cliquez pour choisir</span>
+              <span class="drop-sub">L’analyse est locale et hors ligne ; le fichier est copié dans le cache de l’application.</span>
+            </label>
+            <div class="ipa-side">
+              <div class="callout">
+                <strong>Compatibilité A5 iOS 9.3.5 :</strong> l’IPA doit contenir une tranche <strong>32-bit ARM</strong> (armv7/armv7s) et déclarer une version minimale ≤ 9.3.6. Un binaire 64-bit seul est refusé.
+              </div>
+              <div id="ipaUploadStatus" class="upload-status" hidden></div>
+            </div>
+          </div>
+          <div id="ipaValidation" class="validation-card" hidden></div>
+          <div id="ipaOptions" class="ipa-options" hidden>
+            <label class="checkbox"><input id="ipaInstallCheck" type="checkbox" checked> Installer via <code>ipainstaller</code> en SSH si disponible (sinon fichier conservé)</label>
+            <label class="checkbox"><input id="ipaCleanupCheck" type="checkbox" checked> Supprimer l’IPA de l’appareil après installation réussie</label>
+            <div class="actions">
+              <button id="ipaInstallBtn" class="btn primary" type="button" disabled>Transférer sur l’appareil…</button>
+            </div>
+          </div>
+          <div id="ipaResult" class="result-box" hidden></div>
+          <div class="callout">
+            <strong>Limites honnêtes :</strong> le transfert utilise AFC2 (jailbreak actif) vers <code>/var/mobile/Documents</code>, avec repli AFC média vers <code>/var/mobile/Media/Downloads</code>. L’installation automatique exige OpenSSH + <code>ipainstaller</code> sur l’appareil ; sinon l’outil conserve le fichier et affiche la commande manuelle (<code>ipainstaller /var/mobile/Documents/…</code>).
+          </div>
+        </div>
+        <div class="panel-nav">
+          <button class="btn ghost" type="button" data-nav="prev" data-from="ipa">← Précédent</button>
+          <span></span>
+        </div>
+      </section>
+    </main>
+
+    <section class="card mock-card" id="mockCard" hidden>
+      <div class="card-head">
+        <div>
+          <h2>Mode démo (mock)</h2>
+          <p class="muted">Backend simulé : testez tout le parcours sans appareil ni écriture réelle.</p>
+        </div>
+        <div class="mock-row">
+          <label class="sr-only" for="mockScenario">Scénario mock</label>
+          <select id="mockScenario"></select>
+          <button id="mockBtn" class="btn" type="button">Appliquer</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card logs-card">
+      <div class="card-head">
+        <div>
+          <h2>Journal</h2>
+          <p class="muted">Journal d’audit local (80 dernières entrées). Aucun identifiant sensible n’y est écrit par l’interface.</p>
+        </div>
+        <span id="busyIndicator" class="busy-indicator" role="status" aria-live="polite"></span>
+      </div>
+      <div id="logs" class="logs" role="log" aria-live="polite" aria-relevant="additions"></div>
+    </section>
+
     <section class="card limits-card" aria-labelledby="limitsTitle">
       <div class="card-head">
         <h2 id="limitsTitle">Limites importantes</h2>
@@ -44,68 +297,33 @@
       <ul class="limits-list">
         <li><strong>Pas de suppression serveur iCloud.</strong> L’hacktivation locale ne retire pas le verrou d’activation iCloud/Apple côté serveur et ne détache pas le compte Apple.</li>
         <li><strong>Pas de checkm8 hôte.</strong> Le checkm8 A5 n’est pas exécuté depuis WSL/Windows ; un handoff matériel Pico/RP2040 externe reste nécessaire.</li>
-        <li><strong>Écritures désactivées par défaut.</strong> Le mode lecture seule sonde l’appareil sans le modifier ; <code>--allow-write</code> est requis pour l’hacktivation locale.</li>
-        <li><strong>Appareil de recherche uniquement.</strong> Aucun appel serveur Apple, aucune collecte d’identifiants, aucune donnée sensible affichée (UDID/ECID masqués).</li>
+        <li><strong>Jailbreak manuel.</strong> Carbon (Safari) ou IPA sideloadée restent des actions sur l’appareil ; l’outil détecte et guide, sans automatiser Cydia/SSH.</li>
+        <li><strong>Écritures encadrées.</strong> CLI en lecture seule par défaut ; le lanceur autorise l’écriture avec bannière dédiée et confirmation explicite dans l’interface.</li>
+        <li><strong>Appareil de recherche uniquement.</strong> Aucun appel serveur Apple, aucune collecte d’identifiants, aucun UDID/ECID/numéro de série affiché.</li>
+        <li><strong>Serveur local.</strong> Écoute sur <code>127.0.0.1</code> sans authentification ni TLS : ne pas exposer sur le réseau.</li>
       </ul>
     </section>
 
-    <section class="card device-card">
-      <div class="card-head">
-        <h2>Appareil</h2>
-        <div class="actions">
-          <button id="scanBtn" class="btn" type="button">Scanner</button>
-        </div>
-      </div>
-      <div class="device-grid">
-        <div><span>Statut</span><strong id="dConnected">—</strong></div>
-        <div><span>Mode</span><strong id="dMode">—</strong></div>
-        <div><span>Modèle</span><strong id="dModel">—</strong></div>
-        <div><span>CPID</span><strong id="dCpid">—</strong></div>
-        <div><span>iOS</span><strong id="dIos">—</strong></div>
-        <div><span>Activation</span><strong id="dActivation">—</strong></div>
-        <div><span>Jailbreak</span><strong id="dJailbreak">—</strong></div>
-        <div><span>PWND</span><strong id="dPwned">—</strong></div>
-      </div>
-      <p id="deviceNote" class="muted device-note"></p>
-    </section>
+    <footer class="footer">
+      <span>A5 Companion <span id="footerVersion">v1.0.0</span> — projet local, sans IA ni appel réseau au runtime.</span>
+      <span>Licence MIT · logique hacktivation adaptée de hacktiv8 (MIT)</span>
+    </footer>
+  </div>
 
-    <section class="card workflow-card">
-      <div class="card-head">
-        <div>
-          <h2>Workflow</h2>
-          <p id="stepSummary" class="muted step-summary">Chargement…</p>
-        </div>
-        <div class="actions workflow-actions">
-          <span id="hackGuardHint" class="guard-hint" role="status"></span>
-          <button id="hackBtn" class="btn primary" type="button" disabled>Lancer l’hacktivation locale</button>
-        </div>
+  <div id="confirmModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
+    <div class="modal-backdrop" data-modal-cancel></div>
+    <div class="modal-card">
+      <h2 id="confirmTitle">Confirmation</h2>
+      <div id="confirmBody" class="modal-body"></div>
+      <div class="modal-actions">
+        <button id="confirmCancel" class="btn ghost" type="button">Annuler</button>
+        <button id="confirmOk" class="btn primary" type="button">Confirmer</button>
       </div>
-      <div id="progress" class="progress" role="progressbar" aria-label="Progression du workflow" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <div id="progressFill" class="progress-fill"></div>
-      </div>
-      <div id="steps" class="steps"></div>
-    </section>
+    </div>
+  </div>
 
-    <section class="card" id="mockCard" hidden>
-      <div class="card-head">
-        <h2>Mode démo (mock)</h2>
-        <div class="mock-row">
-          <label class="sr-only" for="mockScenario">Scénario mock</label>
-          <select id="mockScenario"></select>
-          <button id="mockBtn" class="btn" type="button">Appliquer</button>
-        </div>
-      </div>
-      <p class="muted">Le backend mock permet de tester l’interface et le workflow sans appareil. Le scénario remplace l’état simulé de l’appareil.</p>
-    </section>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-    <section class="card">
-      <div class="card-head">
-        <h2>Journal</h2>
-        <span id="busyIndicator" class="busy-indicator" role="status" aria-live="polite"></span>
-      </div>
-      <div id="logs" class="logs" role="log" aria-live="polite" aria-relevant="additions"></div>
-    </section>
-  </main>
   <script src="/static/app.js"></script>
 </body>
 </html>
